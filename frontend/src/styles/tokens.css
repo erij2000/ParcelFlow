@@ -1,0 +1,69 @@
+/* ParcelFlow design tokens — navy operations shell, parcel-tape orange accent. */
+:root {
+  /* Brand */
+  --brand-ink: #0f1b2d;
+  --brand-ink-2: #172a45;
+  --brand-ink-3: #22385a;
+  --accent: #f2994a;
+  --accent-strong: #d9731f;
+  --accent-soft: #fff1e4;
+
+  /* Neutrals */
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #64748b;
+
+  /* Interactive */
+  --primary: #e07b24;
+  --primary-hover: #c96b18;
+  --primary-text: #ffffff;
+  --focus: #2563eb;
+  --link: #1d4ed8;
+
+  /* Semantic */
+  --success: #15803d;
+  --success-soft: #e7f6ec;
+  --warning: #b45309;
+  --warning-soft: #fef5e6;
+  --danger: #b91c1c;
+  --danger-soft: #fdecec;
+  --info: #1d4ed8;
+  --info-soft: #e8effd;
+
+  /* Status tones (OrderStatus) */
+  --tone-amber: #b45309;   --tone-amber-bg: #fef3c7;   --tone-amber-solid: #f59e0b;
+  --tone-indigo: #4338ca;  --tone-indigo-bg: #e0e7ff;  --tone-indigo-solid: #6366f1;
+  --tone-blue: #1d4ed8;    --tone-blue-bg: #dbeafe;    --tone-blue-solid: #3b82f6;
+  --tone-violet: #6d28d9;  --tone-violet-bg: #ede9fe;  --tone-violet-solid: #8b5cf6;
+  --tone-green: #15803d;   --tone-green-bg: #dcfce7;   --tone-green-solid: #22c55e;
+  --tone-red: #b91c1c;     --tone-red-bg: #fee2e2;     --tone-red-solid: #ef4444;
+  --tone-gray: #475569;    --tone-gray-bg: #e2e8f0;    --tone-gray-solid: #94a3b8;
+
+  /* Type */
+  --font: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'SFMono-Regular', Menlo, monospace;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.0625rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+
+  /* Space, radius, shadow */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-full: 999px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 18px 48px rgba(15, 23, 42, 0.22);
+
+  --sidebar-w: 248px;
+  --topbar-h: 60px;
+}
