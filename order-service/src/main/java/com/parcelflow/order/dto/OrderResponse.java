@@ -46,6 +46,9 @@ public class OrderResponse {
     @Schema(description = "Ville de destination")
     private String recipientCity;
 
+    @Schema(description = "Téléphone du destinataire")
+    private String recipientPhone;
+
     @Schema(description = "Poids en kg")
     private BigDecimal weightKg;
 
@@ -60,6 +63,12 @@ public class OrderResponse {
 
     @Schema(description = "ID de la réservation chez le transporteur (obtenu par SOAP BookCarrier)")
     private String carrierBookingId;
+
+    @Schema(description = "Compte client propriétaire de la commande")
+    private String ownerUsername;
+
+    @Schema(description = "Compte livreur assigné au colis")
+    private String driverUsername;
 
     @Schema(description = "Date et heure de création")
     private LocalDateTime createdAt;

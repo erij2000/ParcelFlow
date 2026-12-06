@@ -41,6 +41,42 @@ spring:
   # Spring MVC DispatcherServlet handles /api/** normally.
   webservices:
     path: /soap-client-disabled
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+parcelflow:
+  kafka:
+    enabled: ${PARCELFLOW_KAFKA_ENABLED:false}
+    topic: ${PARCELFLOW_KAFKA_TOPIC:parcelflow.orders.events}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      carrierService:
+        slidingWindowSize: 5
+        minimumNumberOfCalls: 3
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
+        ignoreExceptions:
+          - com.parcelflow.order.exception.CarrierFaultException
+  retry:
+    instances:
+      carrierService:
+        maxAttempts: 3
+        waitDuration: 500ms
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+        retryExceptions:
+          - com.parcelflow.order.exception.RemoteServiceUnavailableException
+        ignoreExceptions:
+          - com.parcelflow.order.exception.CarrierFaultException
 carrier:
   soap:
     url: ${CARRIER_SOAP_URL:http://localhost:8082/ws}
@@ -71,12 +107,20 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,circuitbreakers,retries
   endpoint:
     health:
       show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
   level:
     com.parcelflow: DEBUG
     org.springframework.web: INFO

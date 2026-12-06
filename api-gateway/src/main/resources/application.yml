@@ -3,24 +3,48 @@
 #  Auteur : Wiem
 # =============================================================
 server:
-  port: ${GATEWAY_PORT:8080}
+  port: ${GATEWAY_PORT:8090}
 
 spring:
   application:
     name: api-gateway
-  # Les routes sont définies dans GatewayRoutesConfig.java (code Java)
-  # On peut aussi les définir ici en YAML pour la lisibilité
+
+# Sécurité JWT sur la Gateway (Bonus)
+security:
+  jwt:
+    enabled: ${JWT_ENABLED:true}
+
+# Resilience4j Circuit Breaker sur la Gateway
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 4s
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway,metrics
+        include: health,info,gateway,metrics,circuitbreakers
   endpoint:
     health:
       show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
   level:
-    org.springframework.cloud.gateway: DEBUG
-    com.parcelflow: INFO
+    org.springframework.cloud.gateway: INFO
+    com.parcelflow: DEBUG

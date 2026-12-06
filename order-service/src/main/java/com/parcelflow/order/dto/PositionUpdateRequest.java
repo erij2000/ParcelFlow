@@ -23,9 +23,9 @@ public record PositionUpdateRequest(
         @NotBlank
         String city,
 
-        @Schema(description = "IN_TRANSIT ou DELIVERED", example = "IN_TRANSIT")
+        @Schema(description = "IN_TRANSIT, DELIVERED ou FAILED", example = "IN_TRANSIT")
         @NotBlank
-        @Pattern(regexp = "IN_TRANSIT|DELIVERED", message = "status doit valoir IN_TRANSIT ou DELIVERED")
+        @Pattern(regexp = "IN_TRANSIT|DELIVERED|FAILED", message = "status doit valoir IN_TRANSIT, DELIVERED ou FAILED")
         String status,
 
         @Schema(example = "Colis charge au depot de Tunis")

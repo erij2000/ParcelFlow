@@ -6,6 +6,7 @@ import com.parcelflow.order.dto.CreateOrderRequest;
 import com.parcelflow.order.dto.OrderResponse;
 import com.parcelflow.order.dto.PositionUpdateRequest;
 import com.parcelflow.order.dto.TrackingPositionResponse;
+import com.parcelflow.order.event.OrderEventPublisher;
 import com.parcelflow.order.exception.InvalidOrderStateException;
 import com.parcelflow.order.exception.OrderNotFoundException;
 import com.parcelflow.order.exception.RemoteServiceUnavailableException;
@@ -46,15 +47,20 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CarrierSoapClient carrierClient;
     private final TrackingGrpcClient trackingClient;
+    private final OrderEventPublisher eventPublisher;
 
     // ── Creation : appel SOAP GetPrice ──────────────────────────────────
 
-    /**
-     * Cree une commande. Le tarif est demande AVANT la sauvegarde : si le transporteur
-     * refuse (SOAP Fault) ou est injoignable, rien n'est enregistre.
-     */
     public OrderResponse createOrder(CreateOrderRequest request) {
-        log.info("Creation d'une nouvelle commande pour : {}", request.getRecipientName());
+        return createOrder(request, null);
+    }
+
+    /**
+     * Cree une commande associee au compte client authentifie. Le tarif est demande AVANT
+     * la sauvegarde : si le transporteur refuse (SOAP Fault) ou est injoignable, rien n'est enregistre.
+     */
+    public OrderResponse createOrder(CreateOrderRequest request, String ownerUsername) {
+        log.info("Creation d'une nouvelle commande pour : {} (client={})", request.getRecipientName(), ownerUsername);
 
         CarrierSoapClient.PriceQuote quote = carrierClient.getPrice(
                 request.getSenderCity(), request.getRecipientCity(),
@@ -63,12 +69,15 @@ public class OrderService {
         Order order = Order.builder()
                 .trackingReference(generateTrackingReference())
                 .status(OrderStatus.PENDING)
+                .ownerUsername(ownerUsername)
                 .senderName(request.getSenderName())
                 .senderAddress(request.getSenderAddress())
                 .senderCity(request.getSenderCity())
                 .recipientName(request.getRecipientName())
                 .recipientAddress(request.getRecipientAddress())
                 .recipientCity(request.getRecipientCity())
+                .recipientPhone(request.getRecipientPhone())
+                .driverUsername(request.getDriverUsername())
                 .weightKg(request.getWeightKg())
                 .declaredValue(request.getDeclaredValue())
                 .shippingPrice(quote.price())
@@ -76,11 +85,16 @@ public class OrderService {
                 .build();
 
         Order saved = orderRepository.save(order);
+        eventPublisher.publishOrderCreated(saved);
         log.info("Commande creee : {} (tarif {} {})", saved.getId(), quote.price(), quote.currency());
         return toResponse(saved);
     }
 
     // ── Confirmation : appel SOAP BookCarrier puis appel gRPC RecordPosition ─
+
+    public OrderResponse confirmOrder(String id) {
+        return confirmOrder(id, null, null);
+    }
 
     /**
      * Confirme une commande PENDING : reserve le transporteur (SOAP) puis demarre
@@ -88,8 +102,8 @@ public class OrderService {
      *
      * @throws InvalidOrderStateException si la commande n'est pas PENDING
      */
-    public OrderResponse confirmOrder(String id) {
-        Order order = findOrder(id);
+    public OrderResponse confirmOrder(String id, String username, String role) {
+        Order order = findOrderForActor(id, username, role);
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new InvalidOrderStateException(
                     "Seule une commande PENDING peut etre confirmee (statut actuel : " + order.getStatus() + ")");
@@ -118,6 +132,7 @@ public class OrderService {
         }
 
         log.info("Commande {} confirmee (reservation {})", saved.getId(), booking.bookingId());
+        eventPublisher.publishOrderConfirmed(saved);
         return toResponse(saved);
     }
 
@@ -133,11 +148,16 @@ public class OrderService {
         return trackingClient.getHistory(findOrder(id).getTrackingReference(), limit);
     }
 
+    public OrderResponse recordTrackingPosition(String id, PositionUpdateRequest request) {
+        return recordTrackingPosition(id, request, null, null);
+    }
+
     /**
      * Enregistre une nouvelle position (gRPC RecordPosition) et fait evoluer le statut
-     * de la commande : IN_TRANSIT ou DELIVERED selon la position recue.
+     * de la commande : IN_TRANSIT, DELIVERED ou FAILED selon la position recue.
+     * Assigne automatiquement le colis au livreur lors de sa premiere prise en charge.
      */
-    public OrderResponse recordTrackingPosition(String id, PositionUpdateRequest request) {
+    public OrderResponse recordTrackingPosition(String id, PositionUpdateRequest request, String driverUsername, String role) {
         Order order = findOrder(id);
         if (order.getStatus() != OrderStatus.ASSIGNED_TO_CARRIER && order.getStatus() != OrderStatus.IN_TRANSIT) {
             throw new InvalidOrderStateException(
@@ -145,24 +165,56 @@ public class OrderService {
                             + order.getStatus() + ")");
         }
 
+        if ("LIVREUR".equalsIgnoreCase(role) && driverUsername != null && !driverUsername.isBlank()) {
+            if (order.getDriverUsername() != null && !order.getDriverUsername().equals(driverUsername)) {
+                throw new InvalidOrderStateException(
+                        "Ce colis est deja pris en charge par un autre livreur (" + order.getDriverUsername() + ")");
+            }
+            if (order.getDriverUsername() == null) {
+                order.setDriverUsername(driverUsername);
+            }
+        }
+
         trackingClient.recordPosition(order.getTrackingReference(), request.latitude(), request.longitude(),
                 request.city(), request.status(), request.description());
 
         OrderStatus next = OrderStatus.valueOf(request.status());
-        if (order.getStatus() != next) {
-            log.info("Statut de {} : {} -> {}", order.getId(), order.getStatus(), next);
-            order.setStatus(next);
-            order = orderRepository.save(order);
-        }
+        order.setStatus(next);
+        order = orderRepository.save(order);
+        log.info("Statut de {} mis a jour -> {} (livreur={})", order.getId(), next, order.getDriverUsername());
         return toResponse(order);
+    }
+
+    /**
+     * Annule une commande avant son passage en transit (US04).
+     * Autorise uniquement si la commande est PENDING, CONFIRMED ou ASSIGNED_TO_CARRIER.
+     */
+    @Transactional
+    public OrderResponse cancelOrder(String id, String username, String role) {
+        Order order = findOrderForActor(id, username, role);
+        if (order.getStatus() != OrderStatus.PENDING
+                && order.getStatus() != OrderStatus.CONFIRMED
+                && order.getStatus() != OrderStatus.ASSIGNED_TO_CARRIER) {
+            throw new InvalidOrderStateException(
+                    "Impossible d'annuler une commande en statut " + order.getStatus());
+        }
+        order.setStatus(OrderStatus.CANCELLED);
+        Order saved = orderRepository.save(order);
+        log.info("Commande {} annulee par {}", id, username);
+        return toResponse(saved);
     }
 
     // ── CRUD ────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(String id) {
-        log.debug("Recherche de la commande : {}", id);
-        return toResponse(findOrder(id));
+        return getOrderById(id, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderById(String id, String username, String role) {
+        log.debug("Recherche de la commande : {} (user={}, role={})", id, username, role);
+        return toResponse(findOrderForActor(id, username, role));
     }
 
     @Transactional(readOnly = true)
@@ -174,8 +226,14 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderResponse> getAllOrders() {
+        return getAllOrders(null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getAllOrders(String username, String role) {
         return orderRepository.findAll()
                 .stream()
+                .filter(order -> isVisibleToActor(order, username, role))
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
@@ -204,6 +262,27 @@ public class OrderService {
                 .orElseThrow(() -> new OrderNotFoundException("Commande non trouvee : " + id));
     }
 
+    private Order findOrderForActor(String id, String username, String role) {
+        Order order = findOrder(id);
+        if (!isVisibleToActor(order, username, role)) {
+            throw new OrderNotFoundException("Commande non trouvee : " + id);
+        }
+        return order;
+    }
+
+    private boolean isVisibleToActor(Order order, String username, String role) {
+        if (username == null || username.isBlank() || role == null || "ADMIN".equalsIgnoreCase(role)) {
+            return true;
+        }
+        if ("CLIENT".equalsIgnoreCase(role) || "USER".equalsIgnoreCase(role)) {
+            return order.getOwnerUsername() != null && order.getOwnerUsername().equals(username);
+        }
+        if ("LIVREUR".equalsIgnoreCase(role)) {
+            return order.getDriverUsername() != null && order.getDriverUsername().equals(username);
+        }
+        return true;
+    }
+
     /**
      * Reference de suivi : PF-YYYY-NNNNN, numero issu de la sequence PostgreSQL order_ref_seq
      * (atomique, survit aux redemarrages).
@@ -223,11 +302,14 @@ public class OrderService {
                 .senderCity(order.getSenderCity())
                 .recipientName(order.getRecipientName())
                 .recipientCity(order.getRecipientCity())
+                .recipientPhone(order.getRecipientPhone())
                 .weightKg(order.getWeightKg())
                 .shippingPrice(order.getShippingPrice())
                 .estimatedDays(order.getEstimatedDays())
                 .carrierId(order.getCarrierId())
                 .carrierBookingId(order.getCarrierBookingId())
+                .ownerUsername(order.getOwnerUsername())
+                .driverUsername(order.getDriverUsername())
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
                 .build();

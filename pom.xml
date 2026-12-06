@@ -51,6 +51,7 @@
         <resilience4j.version>2.2.0</resilience4j.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
         <testcontainers.version>1.20.1</testcontainers.version>
+        <jjwt.version>0.12.6</jjwt.version>
     </properties>
 
     <!-- ================================================================== -->
@@ -96,6 +97,16 @@
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <optional>true</optional>
+        </dependency>
+
+        <!-- Traçage distribué (Bonus) : Micrometer + OpenTelemetry + Zipkin -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-tracing-bridge-otel</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-zipkin</artifactId>
         </dependency>
 
         <!-- Tests JUnit 5 + Mockito -->

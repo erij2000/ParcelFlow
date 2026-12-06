@@ -43,14 +43,14 @@ public class GatewayRoutesConfig {
         return builder.routes()
 
                 // ── Route : Order Service ──────────────────────────────────
-                // Toutes les requêtes /api/orders/** sont redirigées vers order-service
+                // Toutes les requêtes /api/v1/orders/** sont redirigées vers order-service
                 .route("order-service", r -> r
                         .path("/api/v1/orders/**")
                         .filters(f -> f
-                                        
                                 .addRequestHeader("X-Gateway-Source", "parcelflow-gateway")
-                                // Circuit Breaker activé Sprint 2 :
-                                // .circuitBreaker(c -> c.setName("orderCB").setFallbackUri("forward:/fallback/orders"))
+                                .circuitBreaker(c -> c
+                                        .setName("orderCB")
+                                        .setFallbackUri("forward:/fallback/order-service"))
                         )
                         .uri(orderServiceUrl))
 
@@ -60,7 +60,10 @@ public class GatewayRoutesConfig {
                         .path("/api/carrier/**")
                         .filters(f -> f
                                 .stripPrefix(1)
-                                .addRequestHeader("X-Gateway-Source", "parcelflow-gateway"))
+                                .addRequestHeader("X-Gateway-Source", "parcelflow-gateway")
+                                .circuitBreaker(c -> c
+                                        .setName("carrierCB")
+                                        .setFallbackUri("forward:/fallback/carrier-service")))
                         .uri(carrierServiceUrl))
 
                 // ── Route : Tracking Service (REST health + gRPC indirect) ─
@@ -68,7 +71,10 @@ public class GatewayRoutesConfig {
                         .path("/api/tracking/**")
                         .filters(f -> f
                                 .stripPrefix(1)
-                                .addRequestHeader("X-Gateway-Source", "parcelflow-gateway"))
+                                .addRequestHeader("X-Gateway-Source", "parcelflow-gateway")
+                                .circuitBreaker(c -> c
+                                        .setName("trackingCB")
+                                        .setFallbackUri("forward:/fallback/tracking-service")))
                         .uri(trackingServiceUrl))
 
                 .build();

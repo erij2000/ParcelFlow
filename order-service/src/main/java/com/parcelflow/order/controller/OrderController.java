@@ -55,17 +55,20 @@ public class OrderController {
     })
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(
-            @Valid @RequestBody CreateOrderRequest request) {
-        OrderResponse response = orderService.createOrder(request);
+            @Valid @RequestBody CreateOrderRequest request,
+            @RequestHeader(value = "X-Authenticated-User", required = false) String username) {
+        OrderResponse response = orderService.createOrder(request, username);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     // ── GET /orders ───────────────────────────────────────────────────────
-    @Operation(summary = "Lister toutes les commandes")
+    @Operation(summary = "Lister les commandes visibles par l'acteur connecté")
     @ApiResponse(responseCode = "200", description = "Liste des commandes retournée")
     @GetMapping
-    public ResponseEntity<List<OrderResponse>> getAllOrders() {
-        return ResponseEntity.ok(orderService.getAllOrders());
+    public ResponseEntity<List<OrderResponse>> getAllOrders(
+            @RequestHeader(value = "X-Authenticated-User", required = false) String username,
+            @RequestHeader(value = "X-Authenticated-Role", required = false) String role) {
+        return ResponseEntity.ok(orderService.getAllOrders(username, role));
     }
 
     // ── GET /orders/{id} ──────────────────────────────────────────────────
@@ -77,8 +80,10 @@ public class OrderController {
     @GetMapping("/{id}")
     public ResponseEntity<OrderResponse> getOrderById(
             @Parameter(description = "UUID de la commande", required = true)
-            @PathVariable String id) {
-        return ResponseEntity.ok(orderService.getOrderById(id));
+            @PathVariable String id,
+            @RequestHeader(value = "X-Authenticated-User", required = false) String username,
+            @RequestHeader(value = "X-Authenticated-Role", required = false) String role) {
+        return ResponseEntity.ok(orderService.getOrderById(id, username, role));
     }
 
     // ── GET /orders/tracking/{ref} ────────────────────────────────────────
@@ -128,8 +133,29 @@ public class OrderController {
             @ApiResponse(responseCode = "503", description = "carrier-service indisponible")
     })
     @PostMapping("/{id}/confirm")
-    public ResponseEntity<OrderResponse> confirmOrder(@PathVariable String id) {
-        return ResponseEntity.ok(orderService.confirmOrder(id));
+    public ResponseEntity<OrderResponse> confirmOrder(
+            @PathVariable String id,
+            @RequestHeader(value = "X-Authenticated-User", required = false) String username,
+            @RequestHeader(value = "X-Authenticated-Role", required = false) String role) {
+        return ResponseEntity.ok(orderService.confirmOrder(id, username, role));
+    }
+
+    // ── POST /orders/{id}/cancel ──────────────────────────────────────────
+    @Operation(
+            summary = "Annuler une commande",
+            description = "Permet au client d'annuler une commande avant son passage en transit (PENDING, CONFIRMED ou ASSIGNED_TO_CARRIER)."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Commande annulée"),
+            @ApiResponse(responseCode = "404", description = "Commande non trouvée"),
+            @ApiResponse(responseCode = "409", description = "Annulation impossible (déjà en transit ou livrée)")
+    })
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<OrderResponse> cancelOrder(
+            @PathVariable String id,
+            @RequestHeader(value = "X-Authenticated-User", required = false) String username,
+            @RequestHeader(value = "X-Authenticated-Role", required = false) String role) {
+        return ResponseEntity.ok(orderService.cancelOrder(id, username, role));
     }
 
     // ── GET /orders/{id}/tracking ─────────────────────────────────────────
@@ -180,7 +206,9 @@ public class OrderController {
     @PostMapping("/{id}/tracking/positions")
     public ResponseEntity<OrderResponse> recordPosition(
             @PathVariable String id,
-            @Valid @RequestBody PositionUpdateRequest request) {
-        return ResponseEntity.ok(orderService.recordTrackingPosition(id, request));
+            @Valid @RequestBody PositionUpdateRequest request,
+            @RequestHeader(value = "X-Authenticated-User", required = false) String username,
+            @RequestHeader(value = "X-Authenticated-Role", required = false) String role) {
+        return ResponseEntity.ok(orderService.recordTrackingPosition(id, request, username, role));
     }
 }

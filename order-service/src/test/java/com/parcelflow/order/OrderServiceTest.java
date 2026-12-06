@@ -5,6 +5,7 @@ import com.parcelflow.order.client.tracking.TrackingGrpcClient;
 import com.parcelflow.order.dto.CreateOrderRequest;
 import com.parcelflow.order.dto.OrderResponse;
 import com.parcelflow.order.dto.PositionUpdateRequest;
+import com.parcelflow.order.event.OrderEventPublisher;
 import com.parcelflow.order.exception.CarrierFaultException;
 import com.parcelflow.order.exception.InvalidOrderStateException;
 import com.parcelflow.order.exception.RemoteServiceUnavailableException;
@@ -44,6 +45,9 @@ class OrderServiceTest {
 
     @Mock
     private TrackingGrpcClient trackingClient;
+
+    @Mock
+    private OrderEventPublisher eventPublisher;
 
     @InjectMocks
     private OrderService service;
@@ -161,5 +165,59 @@ class OrderServiceTest {
                 new PositionUpdateRequest(36.8, 10.18, "Tunis", "IN_TRANSIT", null)));
 
         verify(trackingClient, never()).recordPosition(any(), anyDouble(), anyDouble(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Isolation CLIENT : ne voit que ses propres commandes")
+    void shouldIsolateOrdersPerClient() {
+        Order o1 = order(OrderStatus.PENDING);
+        o1.setOwnerUsername("Melek");
+        Order o2 = order(OrderStatus.DELIVERED);
+        o2.setId("order-2");
+        o2.setOwnerUsername("Wiem");
+        when(orderRepository.findAll()).thenReturn(java.util.List.of(o1, o2));
+
+        var melekOrders = service.getAllOrders("Melek", "CLIENT");
+        var adminOrders = service.getAllOrders("erij", "ADMIN");
+
+        assertEquals(1, melekOrders.size());
+        assertEquals("Melek", melekOrders.get(0).getOwnerUsername());
+        assertEquals(2, adminOrders.size());
+    }
+
+    @Test
+    @DisplayName("cancelOrder : annule PENDING/ASSIGNED_TO_CARRIER, refuse IN_TRANSIT")
+    void shouldCancelBeforeInTransitOnly() {
+        Order pending = order(OrderStatus.PENDING);
+        pending.setOwnerUsername("Melek");
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(pending));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse cancelled = service.cancelOrder("order-1", "Melek", "CLIENT");
+        assertEquals(OrderStatus.CANCELLED, cancelled.getStatus());
+
+        Order inTransit = order(OrderStatus.IN_TRANSIT);
+        inTransit.setOwnerUsername("Melek");
+        when(orderRepository.findById("order-2")).thenReturn(Optional.of(inTransit));
+        assertThrows(InvalidOrderStateException.class, () -> service.cancelOrder("order-2", "Melek", "CLIENT"));
+    }
+
+    @Test
+    @DisplayName("LIVREUR : assigne le colis au premier scan et passe a FAILED en cas d incident")
+    void shouldAssignDriverAndAllowFailedStatus() {
+        Order assigned = order(OrderStatus.ASSIGNED_TO_CARRIER);
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(assigned));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderResponse failed = service.recordTrackingPosition("order-1",
+                new PositionUpdateRequest(36.8, 10.18, "Tunis", "FAILED", "Client absent"),
+                "karim", "LIVREUR");
+
+        assertEquals(OrderStatus.FAILED, failed.getStatus());
+        assertEquals("karim", failed.getDriverUsername());
+
+        assertThrows(InvalidOrderStateException.class, () -> service.recordTrackingPosition("order-1",
+                new PositionUpdateRequest(36.8, 10.18, "Tunis", "IN_TRANSIT", "Retry"),
+                "autre.livreur", "LIVREUR"));
     }
 }

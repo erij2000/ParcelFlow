@@ -63,6 +63,9 @@ public class Order {
     @Column(name = "recipient_city", nullable = false)
     private String recipientCity;
 
+    @Column(name = "recipient_phone")
+    private String recipientPhone;
+
     // ── Colis ────────────────────────────────────────────────────
     /** Poids en kilogrammes */
     @Column(name = "weight_kg", nullable = false, precision = 8, scale = 3)
@@ -87,6 +90,14 @@ public class Order {
     /** Délai de livraison estimé en jours (réponse SOAP GetPrice) */
     @Column(name = "estimated_days")
     private Integer estimatedDays;
+
+    /** Utilisateur (CLIENT) propriétaire de la commande */
+    @Column(name = "owner_username")
+    private String ownerUsername;
+
+    /** Utilisateur (LIVREUR) assigné à la livraison */
+    @Column(name = "driver_username")
+    private String driverUsername;
 
     // ── Méta-données ─────────────────────────────────────────────
     @CreationTimestamp

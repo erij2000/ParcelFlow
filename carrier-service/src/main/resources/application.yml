@@ -23,13 +23,38 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_GROUP_ID:carrier-group}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.parcelflow.*"
+        spring.json.value.default.type: "com.parcelflow.carrier.event.OrderEvent"
+        spring.json.use.type.headers: false
+
+parcelflow:
+  kafka:
+    enabled: ${PARCELFLOW_KAFKA_ENABLED:false}
+    topic: ${PARCELFLOW_KAFKA_TOPIC:parcelflow.orders.events}
+
 management:
   endpoints:
     web:
       exposure:
         include: health,info,metrics
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
 
 logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
   level:
     com.parcelflow: DEBUG
     org.springframework.ws: DEBUG

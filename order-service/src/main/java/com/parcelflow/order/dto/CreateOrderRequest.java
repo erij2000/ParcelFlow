@@ -52,6 +52,12 @@ public class CreateOrderRequest {
     @Schema(description = "Ville du destinataire", example = "Sfax")
     private String recipientCity;
 
+    @Schema(description = "Numéro de téléphone du destinataire pour la livraison", example = "+216 22 345 678")
+    private String recipientPhone;
+
+    @Schema(description = "Nom d'utilisateur du livreur assigné par le client", example = "livreur.karim")
+    private String driverUsername;
+
     // ── Colis ─────────────────────────────────────────────────────
     @NotNull
     @Positive(message = "Le poids doit être positif")
