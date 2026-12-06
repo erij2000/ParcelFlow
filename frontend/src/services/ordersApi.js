@@ -27,6 +27,9 @@ export const ordersApi = {
   /** POST /api/v1/orders/{id}/confirm → OrderResponse; SOAP BookCarrier + gRPC RecordPosition */
   confirm: (id) => apiClient.post(`${base}/${enc(id)}/confirm`).then((r) => r.data),
 
+  /** POST /api/v1/orders/{id}/cancel → OrderResponse (CANCELLED before IN_TRANSIT) */
+  cancel: (id) => apiClient.post(`${base}/${enc(id)}/cancel`).then((r) => r.data),
+
   /** PATCH /api/v1/orders/{id}/status?status=X → OrderResponse (no transition rules server-side) */
   updateStatus: (id, status) =>
     apiClient.patch(`${base}/${enc(id)}/status`, null, { params: { status } }).then((r) => r.data),

@@ -87,6 +87,10 @@ export default function DriverConsolePage() {
                   icon={Navigation}
                   actions={<Link to={`/orders/${selected.id}`} className="link-arrow">Order <ArrowRight size={15} /></Link>}
                 >
+                  <p className="muted small" style={{ marginBottom: '0.75rem' }}>
+                    Destinataire : <strong>{selected.recipientName}</strong> ({selected.recipientCity})
+                    {selected.recipientPhone && <> · Tél : <strong className="mono">{selected.recipientPhone}</strong></>}
+                  </p>
                   <PositionForm
                     key={selected.id}
                     order={selected}
@@ -96,7 +100,7 @@ export default function DriverConsolePage() {
                   />
                 </Card>
                 <Card title="Tracking" icon={MapPinned}>
-                  <TrackingPanel orderId={selected.id} live />
+                  <TrackingPanel orderId={selected.id} live destinationCity={selected.recipientCity} />
                 </Card>
               </>
             ) : (

@@ -90,6 +90,11 @@ export function useConfirmOrder() {
   return useMutation({ mutationFn: (id) => ordersApi.confirm(id), onSuccess: writeBack });
 }
 
+export function useCancelOrder() {
+  const writeBack = useOrderWriteBack();
+  return useMutation({ mutationFn: (id) => ordersApi.cancel(id), onSuccess: writeBack });
+}
+
 export function useUpdateOrderStatus() {
   const writeBack = useOrderWriteBack();
   return useMutation({

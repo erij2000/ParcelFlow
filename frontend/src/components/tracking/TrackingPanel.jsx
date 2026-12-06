@@ -13,7 +13,7 @@ import TrackingTimeline from './TrackingTimeline';
  * history (GET /{id}/tracking/history). The backend's gRPC stream cannot be
  * used from a browser, so data is refreshed by polling while the parcel moves.
  */
-export default function TrackingPanel({ orderId, live, showLastPosition = true }) {
+export default function TrackingPanel({ orderId, live, destinationCity, showLastPosition = true }) {
   const history = useTrackingHistory(orderId, { live });
   const last = useLastPosition(orderId, { live, enabled: showLastPosition });
 
@@ -91,7 +91,7 @@ export default function TrackingPanel({ orderId, live, showLastPosition = true }
       {showLastPosition && last.isError && !isNotFound(last.error) && (
         <ErrorState error={last.error} title="Could not load the last position" onRetry={() => last.refetch()} />
       )}
-      <TrackingMap positions={positions} />
+      <TrackingMap positions={positions} destinationCity={destinationCity} />
       <h3 className="subheading">History <span className="count">{positions.length}</span></h3>
       <TrackingTimeline positions={positions} />
     </div>

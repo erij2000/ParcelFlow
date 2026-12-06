@@ -94,7 +94,7 @@ export default function TrackParcelPage() {
 
           <Card title="Journey" icon={MapPinned}>
             {hasTracking(order) ? (
-              <TrackingPanel orderId={order.id} live={isLive(order)} showLastPosition={false} />
+              <TrackingPanel orderId={order.id} live={isLive(order)} destinationCity={order.recipientCity} showLastPosition={false} />
             ) : (
               <EmptyState icon={MapPinned} title="Not shipped yet">
                 Tracking starts as soon as the carrier picks up your parcel.

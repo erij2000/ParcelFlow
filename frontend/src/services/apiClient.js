@@ -54,7 +54,7 @@ function toApiError(error) {
       title: timedOut ? 'Request timed out' : 'Network error',
       detail: timedOut
         ? 'The server took too long to answer.'
-        : 'Cannot reach the ParcelFlow API Gateway. Is the backend running on port 8080?',
+        : 'Cannot reach the ParcelFlow API Gateway. Is the backend running on port 8090?',
       raw: error,
     });
   }
@@ -83,7 +83,28 @@ export const apiClient = axios.create({
   headers: { Accept: 'application/json, application/problem+json' },
 });
 
+apiClient.interceptors.request.use((reqConfig) => {
+  try {
+    const raw = localStorage.getItem('parcelflow_auth');
+    if (raw) {
+      const { token } = JSON.parse(raw);
+      if (token) {
+        reqConfig.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+  } catch {
+    // Ignore storage parse errors
+  }
+  return reqConfig;
+});
+
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => Promise.reject(toApiError(error)),
+  (error) => {
+    if (error?.response?.status === 401 && !error?.config?.url?.includes('/api/auth/')) {
+      localStorage.removeItem('parcelflow_auth');
+      window.dispatchEvent(new Event('parcelflow:unauthorized'));
+    }
+    return Promise.reject(toApiError(error));
+  },
 );

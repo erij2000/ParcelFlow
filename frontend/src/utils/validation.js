@@ -19,6 +19,8 @@ export function validateOrder(values) {
     recipientName: 'Recipient name is required.',
     recipientAddress: 'Recipient address is required.',
     recipientCity: 'Recipient city is required.',
+    recipientPhone: 'Recipient phone number is required.',
+    driverUsername: 'Please assign a driver.',
   };
   Object.entries(required).forEach(([field, message]) => {
     if (blank(values[field])) errors[field] = message;
@@ -54,6 +56,8 @@ export function toCreateOrderPayload(values) {
     recipientName: values.recipientName.trim(),
     recipientAddress: values.recipientAddress.trim(),
     recipientCity: values.recipientCity.trim(),
+    recipientPhone: values.recipientPhone.trim(),
+    driverUsername: values.driverUsername.trim(),
     weightKg: Number(values.weightKg),
   };
   if (!blank(values.declaredValue)) payload.declaredValue = Number(values.declaredValue);
@@ -69,7 +73,7 @@ export function validatePosition(values) {
   if (blank(values.longitude) || !Number.isFinite(lng)) errors.longitude = 'Longitude is required.';
   else if (lng < -180 || lng > 180) errors.longitude = 'Between -180 and 180.';
   if (blank(values.city)) errors.city = 'City is required.';
-  if (!['IN_TRANSIT', 'DELIVERED'].includes(values.status)) errors.status = 'Choose a status.';
+  if (!['IN_TRANSIT', 'DELIVERED', 'FAILED'].includes(values.status)) errors.status = 'Choose a status.';
   return errors;
 }
 

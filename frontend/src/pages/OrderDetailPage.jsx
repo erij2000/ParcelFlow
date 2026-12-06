@@ -16,7 +16,8 @@ import {
   Receipt,
   Sparkles,
 } from 'lucide-react';
-import { useConfirmOrder, useDeleteOrder, useOrder, useUpdateOrderStatus } from '../hooks/useOrders';
+import { useCancelOrder, useConfirmOrder, useDeleteOrder, useOrder, useUpdateOrderStatus } from '../hooks/useOrders';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -24,7 +25,7 @@ import { Card, DefinitionList, EmptyState, ErrorState, LoadingBlock, PageHeader,
 import OrderLifecycle from '../components/orders/OrderLifecycle';
 import TrackingPanel from '../components/tracking/TrackingPanel';
 import PositionForm from '../components/tracking/PositionForm';
-import { ORDER_STATUSES, canConfirm, canRecordPosition, hasTracking, isLive, statusLabel } from '../utils/orderStatus';
+import { ORDER_STATUSES, canCancel, canConfirm, canRecordPosition, hasTracking, isLive, statusLabel } from '../utils/orderStatus';
 import { formatDateTime, formatDays, formatPrice, formatWeight } from '../utils/format';
 import { describeError, isNotFound } from '../utils/errorMessages';
 
@@ -73,10 +74,48 @@ function ConfirmBookingCard({ order }) {
         </div>
       </div>
       <p className="muted small">
-        Confirming books the carrier (SOAP BookCarrier) and records the first tracking position (gRPC).
+        Confirming books the carrier and starts live parcel tracking at {order.senderCity}.
       </p>
       <button className="btn btn--primary btn--block" onClick={run} disabled={confirmOrder.isPending}>
         {confirmOrder.isPending ? <Spinner size={15} label="Booking carrier…" /> : <><Truck size={16} /> Confirm &amp; book carrier</>}
+      </button>
+    </Card>
+  );
+}
+
+function CancelOrderCard({ order }) {
+  const cancelOrder = useCancelOrder();
+  const confirm = useConfirm();
+  const toast = useToast();
+
+  const run = async () => {
+    const ok = await confirm({
+      title: 'Annuler cette commande ?',
+      tone: 'danger',
+      message: (
+        <p>
+          La commande <strong>{order.trackingReference}</strong> sera annulée (statut <strong>Cancelled</strong>).
+          Cette action est possible tant que le colis n&apos;est pas encore en transit.
+        </p>
+      ),
+      confirmLabel: 'Annuler la commande',
+    });
+    if (!ok) return;
+    try {
+      await cancelOrder.mutateAsync(order.id);
+      toast.success('Commande annulée', `${order.trackingReference} est maintenant annulée.`);
+    } catch (error) {
+      toast.error('Annulation impossible', describeError(error));
+    }
+  };
+
+  return (
+    <Card title="Annulation client" icon={PackageX}>
+      <p className="muted small">
+        Vous pouvez annuler votre commande tant que le colis n&apos;a pas encore été pris en transit par le livreur.
+      </p>
+      <button className="btn btn--danger-ghost btn--block" onClick={run} disabled={cancelOrder.isPending}>
+        {cancelOrder.isPending ? <Spinner size={15} label="Annulation…" /> : <><PackageX size={16} /> Annuler la commande</>}
       </button>
     </Card>
   );
@@ -171,6 +210,7 @@ export default function OrderDetailPage() {
   const { id } = useParams();
   const location = useLocation();
   const toast = useToast();
+  const { isClient, isDriver, isAdmin } = useAuth();
   const { data: order, isLoading, isError, error, refetch, isFetching } = useOrder(id);
   useDocumentTitle(order ? order.trackingReference : 'Order');
 
@@ -246,17 +286,46 @@ export default function OrderDetailPage() {
 
       <div className="detail-grid">
         <div className="detail-grid__main">
-          {canConfirm(order) && <ConfirmBookingCard order={order} />}
+          {canConfirm(order) && isClient && <ConfirmBookingCard order={order} />}
 
-          {canRecordPosition(order) && (
+          {order.status === 'DELIVERED' && (
+            <div className="callout callout--success">
+              <BadgeCheck size={18} />
+              <div>
+                <strong>Colis livré avec succès.</strong> Le suivi GPS est clôturé et l&apos;historique complet reste consultable ci-dessous.
+              </div>
+            </div>
+          )}
+
+          {order.status === 'FAILED' && (
+            <div className="callout callout--warning">
+              <ShieldAlert size={18} />
+              <div>
+                <strong>Incident ou retard signalé.</strong> Le livreur a marqué cette livraison comme échouée. Consultez la timeline ci-dessous pour les détails.
+              </div>
+            </div>
+          )}
+
+          {order.status === 'CANCELLED' && (
+            <div className="callout callout--warning">
+              <PackageX size={18} />
+              <div>
+                <strong>Commande annulée.</strong> Cet envoi a été annulé avant son départ en transit.
+              </div>
+            </div>
+          )}
+
+          {canRecordPosition(order) && isDriver && (
             <Card title="Record a position" icon={Navigation}>
               <PositionForm order={order} />
             </Card>
           )}
 
+          {canCancel(order) && isClient && <CancelOrderCard order={order} />}
+
           <Card title="Tracking" icon={MapPinned}>
             {hasTracking(order) ? (
-              <TrackingPanel orderId={order.id} live={isLive(order)} />
+              <TrackingPanel orderId={order.id} live={isLive(order)} destinationCity={order.recipientCity} />
             ) : (
               <EmptyState icon={MapPinned} title="Tracking starts after confirmation">
                 The first position is recorded at {order.senderCity} when the carrier is booked.
@@ -270,13 +339,29 @@ export default function OrderDetailPage() {
             <DefinitionList
               items={[
                 { label: 'Sender', value: <><strong>{order.senderName}</strong><br /><span className="muted">{order.senderCity}</span></> },
-                { label: 'Recipient', value: <><strong>{order.recipientName}</strong><br /><span className="muted">{order.recipientCity}</span></> },
+                {
+                  label: 'Recipient',
+                  value: (
+                    <>
+                      <strong>{order.recipientName}</strong>
+                      <br />
+                      <span className="muted">{order.recipientCity}</span>
+                      {order.recipientPhone && (
+                        <>
+                          <br />
+                          <span className="mono small">{order.recipientPhone}</span>
+                        </>
+                      )}
+                    </>
+                  ),
+                },
+                { label: 'Client', value: order.ownerUsername ? <span className="mono">{order.ownerUsername}</span> : <span className="muted">—</span> },
+                { label: 'Livreur assigné', value: order.driverUsername ? <span className="mono">{order.driverUsername}</span> : <span className="muted">Non assigné</span> },
                 { label: 'Weight', value: formatWeight(order.weightKg) },
                 { label: 'Shipping price', value: <strong>{formatPrice(order.shippingPrice)}</strong> },
                 { label: 'Estimated delivery', value: formatDays(order.estimatedDays) },
               ]}
             />
-            <p className="field__hint">Street addresses and declared value are stored but not returned by the API.</p>
           </Card>
 
           <Card title="Carrier" icon={Truck}>
@@ -298,7 +383,6 @@ export default function OrderDetailPage() {
             />
           </Card>
 
-          <AdminCard key={order.status} order={order} />
         </aside>
       </div>
     </div>

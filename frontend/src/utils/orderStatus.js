@@ -62,6 +62,10 @@ export const LIFECYCLE = ['PENDING', 'ASSIGNED_TO_CARRIER', 'IN_TRANSIT', 'DELIV
 /** Only PENDING orders can be confirmed (OrderService.confirmOrder → else 409). */
 export const canConfirm = (order) => order?.status === 'PENDING';
 
+/** Client can cancel an order before it enters IN_TRANSIT or DELIVERED. */
+export const canCancel = (order) =>
+  order?.status === 'PENDING' || order?.status === 'CONFIRMED' || order?.status === 'ASSIGNED_TO_CARRIER';
+
 /** Positions are accepted only in these states (OrderService.recordTrackingPosition → else 409). */
 export const canRecordPosition = (order) =>
   order?.status === 'ASSIGNED_TO_CARRIER' || order?.status === 'IN_TRANSIT';
@@ -72,8 +76,8 @@ export const hasTracking = (order) => Boolean(order) && order.status !== 'PENDIN
 /** States where the parcel is still moving, so tracking is polled. */
 export const isLive = (order) => canRecordPosition(order);
 
-/** Statuses accepted by PositionUpdateRequest (@Pattern IN_TRANSIT|DELIVERED). */
-export const POSITION_STATUSES = ['IN_TRANSIT', 'DELIVERED'];
+/** Statuses accepted by PositionUpdateRequest (@Pattern IN_TRANSIT|DELIVERED|FAILED). */
+export const POSITION_STATUSES = ['IN_TRANSIT', 'DELIVERED', 'FAILED'];
 
 /** Labels for the status strings stored with tracking positions. */
 export const positionStatusLabel = (status) => STATUS_META[status]?.label || status;

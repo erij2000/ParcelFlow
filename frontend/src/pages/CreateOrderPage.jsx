@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Send, UserRound, MapPinned, Package, Info, AlertOctagon } from 'lucide-react';
+import { Send, UserRound, MapPinned, Package, AlertOctagon } from 'lucide-react';
 import { useCreateOrder } from '../hooks/useOrders';
 import { useToast } from '../context/ToastContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -8,6 +8,7 @@ import { Field, PageHeader, Spinner } from '../components/ui';
 import { toCreateOrderPayload, validateOrder, MAX_WEIGHT_KG } from '../utils/validation';
 import { describeError } from '../utils/errorMessages';
 import { isKnownCity } from '../utils/cities';
+import { AVAILABLE_DRIVERS } from '../utils/drivers';
 import { formatPrice } from '../utils/format';
 
 const EMPTY = {
@@ -17,6 +18,8 @@ const EMPTY = {
   recipientName: '',
   recipientAddress: '',
   recipientCity: '',
+  recipientPhone: '',
+  driverUsername: AVAILABLE_DRIVERS[0].username,
   weightKg: '',
   declaredValue: '',
 };
@@ -101,7 +104,7 @@ export default function CreateOrderPage() {
       <form className="form" onSubmit={submit} noValidate>
         <div className="form-columns">
           <section className="card">
-            <div className="card__header"><h2 className="card__title"><UserRound size={18} /> Sender</h2></div>
+            <div className="card__header"><h2 className="card__title"><UserRound size={18} /> Expéditeur (Départ)</h2></div>
             <div className="card__body form-stack">
               <Field label="Full name" htmlFor="senderName" error={errors.senderName} required>
                 {input('senderName', { autoComplete: 'name', maxLength: 100, placeholder: 'Ahmed Ben Ali' })}
@@ -116,7 +119,7 @@ export default function CreateOrderPage() {
           </section>
 
           <section className="card">
-            <div className="card__header"><h2 className="card__title"><MapPinned size={18} /> Recipient</h2></div>
+            <div className="card__header"><h2 className="card__title"><MapPinned size={18} /> Destinataire (Arrivée)</h2></div>
             <div className="card__body form-stack">
               <Field label="Full name" htmlFor="recipientName" error={errors.recipientName} required>
                 {input('recipientName', { maxLength: 100, placeholder: 'Sara Mansour' })}
@@ -127,12 +130,15 @@ export default function CreateOrderPage() {
               <Field label="City" htmlFor="recipientCity" error={errors.recipientCity} required>
                 {input('recipientCity', { list: 'city-list', placeholder: 'Sfax' })}
               </Field>
+              <Field label="Téléphone du destinataire" htmlFor="recipientPhone" error={errors.recipientPhone} required>
+                {input('recipientPhone', { type: 'tel', placeholder: '+216 22 345 678' })}
+              </Field>
             </div>
           </section>
         </div>
 
         <section className="card">
-          <div className="card__header"><h2 className="card__title"><Package size={18} /> Parcel</h2></div>
+          <div className="card__header"><h2 className="card__title"><Package size={18} /> Colis &amp; Livreur assigné</h2></div>
           <div className="card__body">
             <div className="form-grid">
               <Field label="Weight (kg)" htmlFor="weightKg" error={errors.weightKg} hint={`Up to ${MAX_WEIGHT_KG} kg`} required>
@@ -141,13 +147,19 @@ export default function CreateOrderPage() {
               <Field label="Declared value (EUR)" htmlFor="declaredValue" error={errors.declaredValue} hint="Optional">
                 {input('declaredValue', { type: 'number', step: '0.01', min: '0', inputMode: 'decimal', placeholder: '150.00' })}
               </Field>
-            </div>
-            <div className="callout callout--info callout--flush">
-              <Info size={18} />
-              <div>
-                Service level: <strong>Standard</strong> (the only one the backend requests). Price and delivery estimate
-                come from the carrier when you create the order; you confirm the booking on the next screen.
-              </div>
+              <Field label="Livreur assigné" htmlFor="driverUsername" error={errors.driverUsername} required>
+                <select
+                  id="driverUsername"
+                  className="input"
+                  value={values.driverUsername}
+                  onChange={set('driverUsername')}
+                  disabled={busy}
+                >
+                  {AVAILABLE_DRIVERS.map((d) => (
+                    <option key={d.username} value={d.username}>{d.label}</option>
+                  ))}
+                </select>
+              </Field>
             </div>
           </div>
         </section>
